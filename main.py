@@ -24,6 +24,7 @@ from openai import APIError
 
 from budget import BudgetSession, BudgetStop, GuardedChatOpenAI, UsageLedger
 from safety import clean_text, safe_url
+from report_language import text_language
 from tools import EXA_DEFAULT, WebResearchContext, build_tools
 from scientific_tools import ScientificResearchContext
 from tracing import TraceError, TraceWriter
@@ -305,18 +306,24 @@ def run_research(query: str, model: Any, context: WebResearchContext | None = No
 
 
 def format_report(response: ResearchResponse, context: WebResearchContext | None = None) -> str:
+    arabic = text_language(response.summary, fallback=text_language(response.topic, fallback="ar")) == "ar"
+    topic_label, sources_label, tools_label = (("الموضوع", "المصادر", "الأدوات المستخدمة") if arabic
+                                               else ("Topic", "Sources", "Tools used"))
+    missing_author = "المؤلف غير متاح" if arabic else "Author unavailable"
+    missing_year = "السنة غير متاحة" if arabic else "Year unavailable"
+    separator = "؛" if arabic else ";"
     bibliography = []
     for index, url in enumerate(response.sources, 1):
         paper = getattr(context, "papers", {}).get(url)
         if paper:
-            bibliography.append(f"[{index}] {paper.title} — {', '.join(paper.authors) or 'المؤلف غير متاح'} "
-                                f"({paper.year or 'السنة غير متاحة'})؛ {paper.publication_type}\n{url}")
+            bibliography.append(f"[{index}] {paper.title} — {', '.join(paper.authors) or missing_author} "
+                                f"({paper.year or missing_year}){separator} {paper.publication_type}\n{url}")
         else:
             bibliography.append(f"{index}. {url}")
     return (
-        f"الموضوع: {response.topic}\n\n{response.summary}\n\nالمصادر:\n"
+        f"{topic_label}: {response.topic}\n\n{response.summary}\n\n{sources_label}:\n"
         + "\n".join(bibliography)
-        + "\n\nالأدوات المستخدمة: " + ", ".join(response.tools_used)
+        + f"\n\n{tools_label}: " + ", ".join(response.tools_used)
     )
 
 

@@ -13,6 +13,7 @@ from frontend.app import linked_summary, t, toggle_language, language
 from frontend.contracts import MODE_LABELS, ResearchRequest
 from frontend.demo import EXAMPLES
 from frontend.i18n import translate
+from report_language import text_language
 import deployment_policy
 
 PAGES = {"workspace": "مساحة البحث", "history": "الأبحاث السابقة", "reports": "التقارير", "about": "عن التطبيق"}
@@ -108,18 +109,12 @@ def report_controls(result):
 
 def summary_direction(text: str) -> str:
     """Use predominant strong text direction; acronyms do not flip Arabic lists."""
-    directions = [unicodedata.bidirectional(char) for char in text]
-    rtl = sum(direction in {"R", "AL"} for direction in directions)
-    ltr = directions.count("L")
-    if rtl == ltr:
-        return "rtl" if language() == "ar" else "ltr"
-    return "rtl" if rtl > ltr else "ltr"
+    return "rtl" if text_language(text, fallback=language()) == "ar" else "ltr"
 
 
 def result_view(result):
     status = t("اكتمل مع قيود") if result.status == "degraded" else t("اكتمل البحث")
-    st.markdown(f'<div class="result-top"><h2>{html.escape(result.topic)}</h2>'
-                f'<span class="result-state">{status}</span></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="result-top"><span class="result-state">{status}</span></div>', unsafe_allow_html=True)
     st.subheader(result.request.query, anchor=False)
     if result.historical:
         st.info(t("هذه نتيجة بحث سابقة؛ لم يبدأ بحث جديد ولم تُراجع المراجع مجددًا."))
@@ -259,10 +254,6 @@ def render():
         history_items(query, prefix="search")
     elif page == "reports":
         st.header(t("التقارير"))
-        for result_id in gateway().saved:
-            stored = gateway().results.get(result_id)
-            if stored is not None:
-                st.write(stored[0].request.query)
         if st.session_state.live_active is not None:
             result_view(st.session_state.live_active)
         else:

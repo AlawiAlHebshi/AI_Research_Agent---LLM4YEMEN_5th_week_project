@@ -324,3 +324,20 @@ class ConnectedUITests(unittest.TestCase):
                 self.assertFalse(any(saved["filename"] in item.value for item in app.markdown))
                 self.assertEqual(button.call_args.kwargs["file_name"], expected)
         self.assertEqual(len(self.requests), 2)
+
+    def test_reports_and_workspace_show_only_one_question_heading(self):
+        app = self.submit(self.app())
+        result = app.session_state["live_active"]
+        app.checkbox(key="live_consent_" + result.id).check().run()
+        app.button(key="live_save_" + result.id).click().run()
+        for locale in ("ar", "en"):
+            if app.session_state["ui_language"] != locale:
+                app.button(key="ui_language_toggle").click().run()
+            for page in ("workspace", "reports"):
+                app.button(key="live_nav_" + page).click().run()
+                self.assertFalse(app.exception)
+                self.assertEqual([item.value for item in app.subheader], [result.request.query])
+                self.assertFalse(any("<h2>" in item.value for item in app.markdown))
+                self.assertFalse(any(item.value == result.request.query for item in app.markdown))
+                self.assertTrue(app.success)
+        self.assertEqual(len(self.requests), 2)
