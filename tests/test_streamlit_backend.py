@@ -137,6 +137,26 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(len(self.requests), count)
         self.assertEqual(history.report.encode().decode(), history.report)
 
+    def test_current_saved_and_historical_report_labels_follow_answer_language(self):
+        cases = [
+            ("Machine learning improves agricultural outcomes.", "Topic:", "PREVIOUS RESEARCH", "Question:"),
+            ("التعلم الآلي يساعد في تحسين نتائج الزراعة وإنتاج المحاصيل.", "الموضوع:", "بحث سابق", "السؤال:"),
+        ]
+        for summary, topic_label, history_label, question_label in cases:
+            with self.subTest(summary=summary):
+                gateway = self.gateway([baseline.tool_call(), baseline.final_message(summary=summary)])
+                result = self.run_gateway(gateway)
+                self.assertTrue(result.report.startswith(topic_label))
+                self.assertIn(summary, result.report)
+                saved = gateway.save_report(result.id, consent=True)
+                context = gateway.results[result.id][1]
+                self.assertIn(result.report, (context.reports_dir / saved["filename"]).read_text(encoding="utf-8"))
+                historical = gateway.open_history(result.id)
+                self.assertTrue(historical.report.startswith(history_label + "\n"))
+                self.assertIn(question_label, historical.report)
+                self.assertIn(topic_label, historical.report)
+                self.assertIn(summary, historical.report)
+
     def test_unknown_record_and_unregistered_report_fail_safely(self):
         gateway = self.gateway([])
         with self.assertRaises(GatewayError):

@@ -13,6 +13,7 @@ from frontend.contracts import BackendResult, Progress, ResearchRequest, Source
 from main import ResearchResponse, format_report, run_research
 from memory import MemoryError as StorageError, ResearchMemory
 from safety import clean_text
+from report_language import text_language
 from scientific_tools import ScientificResearchContext
 from tools import WebResearchContext
 from tracing import NullTrace, TraceError, TraceWriter
@@ -183,8 +184,15 @@ class BackendGateway:
             sources=[source.url for source in record.sources], tools_used=record.tools_used)
         context = self._context(record.mode, NullTrace())
         context.papers = {source.url: SimpleNamespace(**source.model_dump()) for source in record.sources}
-        report = (f"PREVIOUS RESEARCH / بحث سابق\nUTC: {record.created_at}\n"
-                  f"Status: {record.status}\nQuestion: {record.question}\n\n" + format_report(response, context))
+        arabic = text_language(record.summary, fallback=text_language(record.topic, fallback="ar")) == "ar"
+        if arabic:
+            status_label = "اكتمل مع قيود" if record.status == "degraded" else "اكتمل البحث"
+            header = (f"بحث سابق\nالتاريخ (UTC): {record.created_at}\n"
+                      f"الحالة: {status_label}\nالسؤال: {record.question}\n\n")
+        else:
+            header = (f"PREVIOUS RESEARCH\nUTC: {record.created_at}\n"
+                      f"Status: {record.status}\nQuestion: {record.question}\n\n")
+        report = header + format_report(response, context)
         context.final_content = report
         result = BackendResult(record.topic, record.summary,
             tuple(Source(source.title or source.url, source.url, "مرجع تاريخي؛ لم يُسترجع مجددًا.") for source in record.sources),

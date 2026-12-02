@@ -2,6 +2,7 @@
 
 import hashlib
 import html
+import unicodedata
 from pathlib import Path
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ from frontend.app import linked_summary, t, toggle_language, language
 from frontend.contracts import MODE_LABELS, ResearchRequest
 from frontend.demo import EXAMPLES
 from frontend.i18n import translate
+from report_language import text_language
 import deployment_policy
 
 PAGES = {"workspace": "مساحة البحث", "history": "الأبحاث السابقة", "reports": "التقارير", "about": "عن التطبيق"}
@@ -73,6 +75,16 @@ def history_items(query="", *, prefix="recent"):
         st.warning(t("تعذّر عرض الأبحاث السابقة. حاول مرة أخرى."))
 
 
+def download_filename(request: ResearchRequest) -> str:
+    """Build a portable download name without exposing the internal task ID."""
+    cleaned = "".join(" " if char.isspace() else char for char in request.query)
+    cleaned = "".join(char for char in cleaned if char not in '<>:"/\\|?*'
+                      and not unicodedata.category(char).startswith("C"))
+    question = "-".join(cleaned.split()).strip(".-")[:80].rstrip(".-") or "Research"
+    prefix = "Web" if request.mode == "web" else "Scientific"
+    return f"{prefix}_{question}.txt"
+
+
 def report_controls(result):
     st.caption(t("حفظ الخادم اختياري ويتطلب موافقتك؛ تنزيل النص لا يشغّل بحثًا جديدًا."))
     confirmed = st.checkbox(t("أوافق على حفظ هذا التقرير داخل reports على هذا الجهاز"), key="live_consent_" + result.id)
@@ -89,37 +101,35 @@ def report_controls(result):
                 st.error(t("تعذّر حفظ التقرير؛ تحقق من التقارير قبل إعادة المحاولة."))
     with right:
         st.download_button(t("تنزيل التقرير TXT"), data=result.report.encode("utf-8"),
-            file_name=f"research_{result.request.mode}_{result.id}.txt", mime="text/plain; charset=utf-8",
+            file_name=download_filename(result.request), mime="text/plain; charset=utf-8",
             key="live_download_" + result.id, width="stretch", on_click="ignore")
     if saved and saved.get("status") == "saved":
         st.success(t("حُفظ التقرير بعد موافقتك."))
-        st.write(saved["filename"])
+
+
+def summary_direction(text: str) -> str:
+    """Use predominant strong text direction; acronyms do not flip Arabic lists."""
+    return "rtl" if text_language(text, fallback=language()) == "ar" else "ltr"
 
 
 def result_view(result):
-    label = t("بحث سابق — لم يُشغّل بحث جديد") if result.historical else t("نتيجة بحث متحققة")
     status = t("اكتمل مع قيود") if result.status == "degraded" else t("اكتمل البحث")
-    st.markdown(f'<div class="result-top"><div><small>{html.escape(label)}</small>'
-                f'<h2>{html.escape(result.topic)}</h2></div><span class="result-state">{status}</span></div>', unsafe_allow_html=True)
-    st.caption(f"{result.created_at} · {result.id} · {t(MODE_LABELS[result.request.mode])}")
-    st.write(result.request.query)
+    st.markdown(f'<div class="result-top"><span class="result-state">{status}</span></div>', unsafe_allow_html=True)
+    st.subheader(result.request.query, anchor=False)
     if result.historical:
         st.info(t("هذه نتيجة بحث سابقة؛ لم يبدأ بحث جديد ولم تُراجع المراجع مجددًا."))
     if result.status == "degraded":
         st.warning(t("اكتمل البحث مع قيود: راجع نقص المصادر أو تعذّر الخدمات في الملخص."))
     if result.memory_status == "failed":
         st.warning(t("اكتمل البحث، لكن تعذّر حفظه في السجل. يمكنك تنزيل التقرير للاحتفاظ به."))
-    if gateway().cloud_mode:
-        st.caption(t("هذه النتيجة خاصة بالجلسة؛ نزّل التقرير للاحتفاظ به. لا تُحفظ في سجل أبحاث مشترك."))
     if not result.historical:
-        metrics = st.columns(3)
+        metrics = st.columns(2)
         metrics[0].metric(t("المصادر"), len(result.sources))
         metrics[1].metric(t("استدعاءات النموذج"), result.model_calls)
-        metrics[2].metric(t("التكلفة المحسوبة"), f"${result.cost_nanos / 1e9:.8f}")
-        st.caption(f"{t('توكنات الإدخال / الإخراج')}: {result.input_tokens} / {result.output_tokens}")
     summary, sources, tools, report = st.tabs([t("الملخص"), t("المصادر"), t("الأدوات والمسار"), t("التقرير")])
     with summary:
-        st.markdown(linked_summary(result))
+        with st.container(key="research_summary_" + summary_direction(result.summary)):
+            st.markdown(linked_summary(result))
     with sources:
         for index, source in enumerate(result.sources, 1):
             st.markdown(f'<div class="source-card"><span class="source-number">{index:02}</span><div>'
@@ -244,8 +254,6 @@ def render():
         history_items(query, prefix="search")
     elif page == "reports":
         st.header(t("التقارير"))
-        for result_id, saved in gateway().saved.items():
-            st.write(saved["filename"])
         if st.session_state.live_active is not None:
             result_view(st.session_state.live_active)
         else:
