@@ -213,3 +213,46 @@ class ConnectedUITests(unittest.TestCase):
             self.assertFalse(any(str(button.key).startswith("recent_") for button in other.button))
             self.assertTrue(any("لا توجد أبحاث سابقة حتى الآن." == item.value for item in other.caption))
         self.assertEqual(len(self.requests), 2)
+
+    def test_result_and_reports_hide_diagnostics_without_changing_usage(self):
+        app = self.submit(self.app(), question="كيف يستخدم تعلم الآلة في الزراعة والأغذية؟")
+        result = app.session_state["live_active"]
+        usage = self.backend.ledger.snapshot()
+        self.assertGreater(result.cost_nanos, 0)
+        self.backend.cloud_mode = True
+        for locale in ("ar", "en"):
+            if app.session_state["ui_language"] != locale:
+                app.button(key="ui_language_toggle").click().run()
+            for page in ("workspace", "reports"):
+                with self.subTest(locale=locale, page=page):
+                    app.button(key="live_nav_" + page).click().run()
+                    self.assertFalse(app.exception)
+                    self.assertEqual([item.value for item in app.subheader], [result.request.query])
+                    self.assertEqual(len(app.metric), 2)
+                    captions = " ".join(item.value for item in app.caption)
+                    for hidden in (result.id, result.created_at, "توكنات", "Tokens", "tokens",
+                                   "خاصة بالجلسة", "belongs to this session"):
+                        self.assertNotIn(hidden, captions)
+                    markup = " ".join(item.value for item in app.markdown)
+                    self.assertNotIn("نتيجة بحث متحققة", markup)
+                    self.assertNotIn("Validated research result", markup)
+                    self.assertEqual(app.session_state["live_active"], result)
+        self.assertEqual(self.backend.ledger.snapshot(), usage)
+        self.assertEqual(len(self.requests), 2)
+
+    def test_degraded_result_keeps_warning_in_workspace_and_reports(self):
+        from dataclasses import replace
+        app = self.submit(self.app())
+        result = replace(app.session_state["live_active"], status="degraded")
+        app.session_state["live_active"] = result
+        for locale in ("ar", "en"):
+            if app.session_state["ui_language"] != locale:
+                app.button(key="ui_language_toggle").click().run()
+            for page in ("workspace", "reports"):
+                app.button(key="live_nav_" + page).click().run()
+                self.assertFalse(app.exception)
+                expected = "اكتمل مع قيود" if locale == "ar" else "Completed with limitations"
+                self.assertTrue(any(expected in item.value for item in app.markdown))
+                self.assertTrue(app.warning)
+                self.assertEqual(app.session_state["live_active"].status, "degraded")
+        self.assertEqual(len(self.requests), 2)

@@ -97,26 +97,20 @@ def report_controls(result):
 
 
 def result_view(result):
-    label = t("بحث سابق — لم يُشغّل بحث جديد") if result.historical else t("نتيجة بحث متحققة")
     status = t("اكتمل مع قيود") if result.status == "degraded" else t("اكتمل البحث")
-    st.markdown(f'<div class="result-top"><div><small>{html.escape(label)}</small>'
-                f'<h2>{html.escape(result.topic)}</h2></div><span class="result-state">{status}</span></div>', unsafe_allow_html=True)
-    st.caption(f"{result.created_at} · {result.id} · {t(MODE_LABELS[result.request.mode])}")
-    st.write(result.request.query)
+    st.markdown(f'<div class="result-top"><h2>{html.escape(result.topic)}</h2>'
+                f'<span class="result-state">{status}</span></div>', unsafe_allow_html=True)
+    st.subheader(result.request.query, anchor=False)
     if result.historical:
         st.info(t("هذه نتيجة بحث سابقة؛ لم يبدأ بحث جديد ولم تُراجع المراجع مجددًا."))
     if result.status == "degraded":
         st.warning(t("اكتمل البحث مع قيود: راجع نقص المصادر أو تعذّر الخدمات في الملخص."))
     if result.memory_status == "failed":
         st.warning(t("اكتمل البحث، لكن تعذّر حفظه في السجل. يمكنك تنزيل التقرير للاحتفاظ به."))
-    if gateway().cloud_mode:
-        st.caption(t("هذه النتيجة خاصة بالجلسة؛ نزّل التقرير للاحتفاظ به. لا تُحفظ في سجل أبحاث مشترك."))
     if not result.historical:
-        metrics = st.columns(3)
+        metrics = st.columns(2)
         metrics[0].metric(t("المصادر"), len(result.sources))
         metrics[1].metric(t("استدعاءات النموذج"), result.model_calls)
-        metrics[2].metric(t("التكلفة المحسوبة"), f"${result.cost_nanos / 1e9:.8f}")
-        st.caption(f"{t('توكنات الإدخال / الإخراج')}: {result.input_tokens} / {result.output_tokens}")
     summary, sources, tools, report = st.tabs([t("الملخص"), t("المصادر"), t("الأدوات والمسار"), t("التقرير")])
     with summary:
         st.markdown(linked_summary(result))
