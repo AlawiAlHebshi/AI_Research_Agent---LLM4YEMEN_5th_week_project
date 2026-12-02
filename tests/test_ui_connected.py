@@ -256,3 +256,71 @@ class ConnectedUITests(unittest.TestCase):
                 self.assertTrue(app.warning)
                 self.assertEqual(app.session_state["live_active"].status, "degraded")
         self.assertEqual(len(self.requests), 2)
+
+    def test_summary_direction_follows_content_in_both_pages_and_interface_languages(self):
+        from dataclasses import replace
+        app = self.submit(self.app())
+        original = app.session_state["live_active"]
+        samples = [
+            ("ML في الزراعة والأغذية\n\n- استخدام التعلم الآلي لتحسين جودة المحاصيل.\n  - تحليل بيانات التربة والري.\n\n1. مقارنة النتائج بالملاحظات الزراعية. [1]", "rtl"),
+            ("Machine learning in agriculture\n\n- Improve crop quality.\n  - Analyze irrigation data.\n\n1. Compare observed outcomes. [1]", "ltr"),
+        ]
+        for locale in ("ar", "en"):
+            if app.session_state["ui_language"] != locale:
+                app.button(key="ui_language_toggle").click().run()
+            for summary, direction in samples:
+                result = replace(original, summary=summary)
+                app.session_state["live_active"] = result
+                for page in ("workspace", "reports"):
+                    with self.subTest(locale=locale, direction=direction, page=page):
+                        app.button(key="live_nav_" + page).click().run()
+                        self.assertFalse(app.exception)
+                        containers = [item for item in app.get("flex_container")
+                                      if item.key == "research_summary_" + direction]
+                        self.assertEqual(len(containers), 1)
+                        self.assertTrue(any("[1](https://example.org/" in item.value for item in app.markdown))
+                        self.assertEqual(app.session_state["live_active"].summary, summary)
+        self.assertEqual(len(self.requests), 2)
+
+    def test_download_filename_preserves_language_and_cleans_portable_names(self):
+        from frontend.contracts import ResearchRequest
+        from frontend.live import download_filename
+        examples = [
+            ("web", "ما هي أحدث تطورات الذكاء الاصطناعي", "Web_ما-هي-أحدث-تطورات-الذكاء-الاصطناعي.txt"),
+            ("scientific", "كيف يمكن تقليل هلوسة نماذج اللغة", "Scientific_كيف-يمكن-تقليل-هلوسة-نماذج-اللغة.txt"),
+            ("web", '  What:\t is / RAG?*<>|"\\\n', "Web_What-is-RAG.txt"),
+            ("scientific", "كيف تُحسّن الدقة؟", "Scientific_كيف-تُحسّن-الدقة؟.txt"),
+            ("web", "..???/\\***\x00", "Web_Research.txt"),
+            ("web", "CON", "Web_CON.txt"),
+        ]
+        for mode, question, expected in examples:
+            with self.subTest(question=question):
+                self.assertEqual(download_filename(ResearchRequest(question, mode)), expected)
+        name = download_filename(ResearchRequest("س" * 90, "scientific"))
+        self.assertEqual(name, "Scientific_" + "س" * 80 + ".txt")
+
+    def test_download_and_saved_report_labels_hide_internal_filenames(self):
+        import streamlit as st
+        downloads = patch("frontend.live.st.download_button", wraps=st.download_button)
+        button = downloads.start()
+        self.addCleanup(downloads.stop)
+        question = "كيف يمكن تقليل هلوسة نماذج اللغة"
+        app = self.submit(self.app(), question=question)
+        result = app.session_state["live_active"]
+        expected = "Web_كيف-يمكن-تقليل-هلوسة-نماذج-اللغة.txt"
+        self.assertEqual(button.call_args.kwargs["file_name"], expected)
+        self.assertNotIn(result.id, button.call_args.kwargs["file_name"])
+        app.checkbox(key="live_consent_" + result.id).check().run()
+        app.button(key="live_save_" + result.id).click().run()
+        saved = self.backend.saved[result.id]
+        self.assertEqual(saved["status"], "saved")
+        for locale in ("ar", "en"):
+            if app.session_state["ui_language"] != locale:
+                app.button(key="ui_language_toggle").click().run()
+            for page in ("workspace", "reports"):
+                app.button(key="live_nav_" + page).click().run()
+                self.assertFalse(app.exception)
+                self.assertTrue(app.success)
+                self.assertFalse(any(saved["filename"] in item.value for item in app.markdown))
+                self.assertEqual(button.call_args.kwargs["file_name"], expected)
+        self.assertEqual(len(self.requests), 2)

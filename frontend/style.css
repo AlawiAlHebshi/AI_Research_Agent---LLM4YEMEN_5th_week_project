@@ -15,6 +15,10 @@ html, body, p, label, textarea, input, button { font-family: 'Segoe UI', Tahoma,
 [data-testid="stSidebar"] p, [data-testid="stSidebar"] label,
 [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] { color: #e4eeee; }
 [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] { text-align: right; }
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"],
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {
+ direction: inherit; text-align: start;
+}
 [data-testid="stSidebar"] small { color: #a9c3c5; }
 [data-testid="stSidebar"] hr { border-color: #355056; }
 [data-testid="stSidebar"] [data-testid="stRadio"] { margin-bottom: 1.5rem; }
@@ -77,6 +81,18 @@ html, body, p, label, textarea, input, button { font-family: 'Segoe UI', Tahoma,
 .source-card small { color: #98a9ac; font-size: .65rem; }
 .tool-chips { display: flex; flex-wrap: wrap; gap: .5rem; direction: ltr; justify-content: flex-end; margin: 1rem 0; }
 .tool-chip { font: .76rem ui-monospace, Consolas, monospace; background: #eef4f5; color: #3c646a; border: 1px solid #dce8ea; border-radius: 7px; padding: .35rem .65rem; }
+.st-key-research_summary_rtl { --summary-direction: rtl; }
+.st-key-research_summary_ltr { --summary-direction: ltr; }
+[data-testid="stMain"] :is(.st-key-research_summary_rtl, .st-key-research_summary_ltr) [data-testid="stMarkdownContainer"] {
+ direction: var(--summary-direction); text-align: start !important;
+}
+[data-testid="stMain"] :is(.st-key-research_summary_rtl, .st-key-research_summary_ltr) :is(ul, ol) {
+ direction: var(--summary-direction); text-align: start !important;
+ padding-inline-start: 1.5rem; padding-inline-end: 0;
+}
+[data-testid="stMain"] :is(.st-key-research_summary_rtl, .st-key-research_summary_ltr) :is(li, li p) {
+ direction: inherit; text-align: start !important;
+}
 .empty { text-align: center; padding: 2rem 1rem; color: var(--muted); background: white; border: 1px dashed #cfdddf; border-radius: 16px; }
 .empty strong { display: block; color: var(--ink); font-size: 1.1rem; margin: .7rem 0; }
 .mini-features { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; color: #7a8f93; font-size: .72rem; margin: .8rem 0 1.5rem; }
